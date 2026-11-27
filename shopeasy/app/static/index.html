@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShopEasy</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, Arial, sans-serif; margin: 0; background: #f4f6f8; color: #1f2933; }
+  header { background: #14532d; color: #fff; padding: 12px 20px; display: flex; align-items: center; gap: 12px; }
+  header h1 { margin: 0; font-size: 20px; flex: 1; }
+  nav { display: flex; gap: 8px; max-width: 960px; margin: 16px auto 0; padding: 0 16px; flex-wrap: wrap; }
+  nav button { background: #fff; color: #14532d; border-color: #b7d9c4; }
+  nav button.active { background: #14532d; color: #fff; }
+  main { max-width: 960px; margin: 16px auto; padding: 0 16px; }
+  .card { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .card h2 { margin: 0 0 12px; font-size: 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+  label { display: flex; flex-direction: column; font-size: 12px; gap: 4px; color: #52606d; }
+  input, select, button { font: inherit; padding: 8px 10px; border: 1px solid #cbd2d9; border-radius: 6px; }
+  button { background: #15803d; color: #fff; border-color: #15803d; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.secondary { background: #fff; color: #15803d; }
+  button.danger { background: #fff; color: #c0392b; border-color: #e6b0aa; }
+  button.small { padding: 4px 8px; font-size: 13px; }
+  #msg { margin: 12px auto 0; max-width: 928px; padding: 10px 12px; border-radius: 6px; display: none; }
+  #msg.err { display: block; background: #fdecea; color: #922b21; }
+  #msg.ok { display: block; background: #e8f6ee; color: #1e7e43; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .product { border: 1px solid #e4e7eb; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .product h3 { margin: 0; font-size: 15px; }
+  .product p { margin: 0; font-size: 13px; color: #52606d; }
+  .price { font-weight: 600; color: #1f2933 !important; font-size: 16px !important; }
+  .low { color: #b45309 !important; } .out { color: #c0392b !important; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e4e7eb; vertical-align: middle; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #e4e7eb; }
+  .badge.paid, .badge.delivered { background: #d1fae5; color: #065f46; }
+  .badge.pending { background: #fef3c7; color: #92400e; }
+  .badge.shipped { background: #dbeafe; color: #1e40af; }
+  .badge.cancelled { background: #fee2e2; color: #991b1b; }
+  .order { border: 1px solid #e4e7eb; border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+  .order ul { margin: 8px 0; padding-left: 18px; font-size: 14px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .stat { text-align: center; background: #f4f6f8; border-radius: 6px; padding: 10px; }
+  .stat small { color: #52606d; } .stat strong { display: block; font-size: 20px; }
+  .hint { font-size: 13px; color: #52606d; margin: 10px 0 0; }
+  .tab { } [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ShopEasy</h1>
+  <span id="who"></span>
+  <button id="logout" class="secondary" hidden>Log out</button>
+</header>
+
+<div id="msg" role="alert"></div>
+
+<nav id="tabs" hidden>
+  <button data-tab="shop">Shop</button>
+  <button data-tab="cart">Cart (<span id="cart-count">0</span>)</button>
+  <button data-tab="orders">My orders</button>
+  <button data-tab="admin" id="admin-tab" hidden>Admin</button>
+</nav>
+
+<main>
+  <section id="auth-card" class="card">
+    <h2>Log in or create an account</h2>
+    <div class="row">
+      <label>Username <input id="username" autocomplete="username"></label>
+      <label>Password (min 8 characters) <input id="password" type="password" autocomplete="current-password"></label>
+      <button id="login-btn">Log in</button>
+      <button id="register-btn" class="secondary">Register</button>
+    </div>
+    <p class="hint">After running <code>python seed.py</code> you can also log in as <b>admin</b> / admin12345 to manage the shop.</p>
+  </section>
+
+  <section id="tab-shop" class="tab card" hidden>
+    <h2>Products</h2>
+    <div class="row" style="margin-bottom:12px">
+      <label>Search <input id="search" placeholder="mouse, lamp..."></label>
+      <button id="search-btn" class="secondary">Search</button>
+    </div>
+    <div id="products" class="grid"></div>
+    <p id="no-products" hidden>No products found. (Run <code>python seed.py</code> to add sample products.)</p>
+  </section>
+
+  <section id="tab-cart" class="tab card" hidden>
+    <h2>Your cart</h2>
+    <table>
+      <thead><tr><th>Product</th><th class="num">Price</th><th class="num">Qty</th><th class="num">Total</th><th></th></tr></thead>
+      <tbody id="cart-body"></tbody>
+    </table>
+    <p id="cart-empty" hidden>Your cart is empty.</p>
+    <p><strong>Total: <span id="cart-total">0.00</span></strong></p>
+    <button id="checkout-btn">Place order</button>
+  </section>
+
+  <section id="tab-orders" class="tab card" hidden>
+    <h2>My orders</h2>
+    <div id="orders"></div>
+    <p id="no-orders" hidden>No orders yet.</p>
+  </section>
+
+  <section id="tab-admin" class="tab" hidden>
+    <div class="card">
+      <h2>Dashboard</h2>
+      <div class="stats" id="stats"></div>
+      <h2>Low stock</h2>
+      <ul id="low-stock"></ul>
+    </div>
+    <div class="card">
+      <h2>Add product</h2>
+      <form id="product-form" class="row">
+        <label>Name <input id="p-name" required maxlength="120"></label>
+        <label>Price <input id="p-price" type="number" step="0.01" min="0.01" required></label>
+        <label>Stock <input id="p-stock" type="number" min="0" value="10" required></label>
+        <label>Description <input id="p-desc"></label>
+        <button type="submit">Add product</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Manage products</h2>
+      <table>
+        <thead><tr><th>Name</th><th class="num">Price</th><th>Stock</th><th>Status</th></tr></thead>
+        <tbody id="admin-products"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>All orders</h2>
+      <table>
+        <thead><tr><th>#</th><th>Customer</th><th>Status</th><th class="num">Total</th><th></th></tr></thead>
+        <tbody id="admin-orders"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let token = localStorage.getItem("shopeasy_token");
+let me = null;
+let currentTab = "shop";
+
+function showMsg(text, ok) {
+  const m = $("msg");
+  m.textContent = text || "";
+  m.className = text ? (ok ? "ok" : "err") : "";
+}
+
+function formatDetail(detail) {
+  if (Array.isArray(detail)) {
+    return detail.map((d) => (d.loc ? d.loc.slice(1).join(".") + ": " : "") + d.msg).join("; ");
+  }
+  return String(detail);
+}
+
+async function readError(res) {
+  try { const data = await res.json(); return formatDetail(data.detail); }
+  catch (e) { return res.status + " " + res.statusText; }
+}
+
+async function api(path, options) {
+  options = options || {};
+  const headers = { Authorization: "Bearer " + token };
+  let body;
+  if (options.json !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(options.json);
+  }
+  const res = await fetch(path, { method: options.method || "GET", headers: headers, body: body });
+  if (res.status === 401) { logout(); throw new Error("Session expired. Please log in again."); }
+  if (!res.ok) throw new Error(await readError(res));
+  return res;
+}
+
+async function apiJson(path, options) {
+  const res = await api(path, options);
+  return res.status === 204 ? null : res.json();
+}
+
+function run(fn) {
+  return async (event) => {
+    if (event && event.preventDefault) event.preventDefault();
+    try { await fn(); } catch (e) { showMsg(e.message, false); }
+  };
+}
+
+function money(n) { return Number(n).toFixed(2); }
+
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined && text !== null) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function button(label, className, handler) {
+  const b = el("button", label, className);
+  b.type = "button";
+  b.addEventListener("click", run(handler));
+  return b;
+}
+
+/* ---------- auth ---------- */
+async function authCall(path, init) {
+  const res = await fetch(path, init);
+  if (!res.ok) throw new Error(await readError(res));
+  return res.json();
+}
+
+async function login() {
+  const username = $("username").value.trim();
+  const password = $("password").value;
+  if (!username || !password) throw new Error("Enter a username and password.");
+  const data = await authCall("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ username: username, password: password }),
+  });
+  token = data.access_token;
+  localStorage.setItem("shopeasy_token", token);
+  showMsg("");
+  await startApp();
+}
+
+async function register() {
+  const username = $("username").value.trim();
+  const password = $("password").value;
+  await authCall("/api/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: username, password: password }),
+  });
+  await login();
+  showMsg("Account created. Welcome!", true);
+}
+
+function logout() {
+  token = null;
+  me = null;
+  localStorage.removeItem("shopeasy_token");
+  $("auth-card").hidden = false;
+  $("tabs").hidden = true;
+  document.querySelectorAll(".tab").forEach((t) => { t.hidden = true; });
+  $("logout").hidden = true;
+  $("who").textContent = "";
+}
+
+/* ---------- tabs ---------- */
+async function showTab(name) {
+  currentTab = name;
+  document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.id !== "tab-" + name; });
+  document.querySelectorAll("#tabs button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tab === name);
+  });
+  if (name === "shop") await loadProducts();
+  if (name === "cart") await loadCart();
+  if (name === "orders") await loadOrders();
+  if (name === "admin") await loadAdmin();
+}
+
+/* ---------- shop ---------- */
+async function loadProducts() {
+  const params = new URLSearchParams({ limit: "50" });
+  const q = $("search").value.trim();
+  if (q) params.set("search", q);
+  const products = await apiJson("/api/products?" + params.toString());
+  const grid = $("products");
+  grid.textContent = "";
+  $("no-products").hidden = products.length > 0;
+  products.forEach((p) => {
+    const card = el("div", null, "product");
+    card.appendChild(el("h3", p.name));
+    if (p.description) card.appendChild(el("p", p.description));
+    card.appendChild(el("p", money(p.price), "price"));
+    const stockText = p.stock === 0 ? "Out of stock" : (p.stock <= 5 ? "Only " + p.stock + " left" : p.stock + " in stock");
+    card.appendChild(el("p", stockText, p.stock === 0 ? "out" : (p.stock <= 5 ? "low" : "")));
+    const row = el("div", null, "row");
+    const qty = el("input");
+    qty.type = "number"; qty.min = "1"; qty.value = "1"; qty.style.width = "64px";
+    const add = button("Add to cart", "small", async () => {
+      await api("/api/cart/items", { method: "POST", json: { product_id: p.id, quantity: Number(qty.value) || 1 } });
+      showMsg("Added " + p.name + " to your cart.", true);
+      await refreshCartCount();
+    });
+    add.disabled = p.stock === 0;
+    row.appendChild(qty);
+    row.appendChild(add);
+    card.appendChild(row);
+    grid.appendChild(card);
+  });
+}
+
+/* ---------- cart ---------- */
+async function refreshCartCount() {
+  const cart = await apiJson("/api/cart");
+  $("cart-count").textContent = cart.item_count;
+  return cart;
+}
+
+async function loadCart() {
+  const cart = await refreshCartCount();
+  const body = $("cart-body");
+  body.textContent = "";
+  $("cart-empty").hidden = cart.items.length > 0;
+  cart.items.forEach((i) => {
+    const tr = el("tr");
+    tr.appendChild(el("td", i.name + (i.available ? "" : "  (unavailable)")));
+    tr.appendChild(el("td", money(i.unit_price), "num"));
+    tr.appendChild(el("td", i.quantity, "num"));
+    tr.appendChild(el("td", money(i.line_total), "num"));
+    const actions = el("td");
+    actions.appendChild(button("Remove", "danger small", async () => {
+      await api("/api/cart/items/" + i.product_id, { method: "DELETE" });
+      await loadCart();
+    }));
+    tr.appendChild(actions);
+    body.appendChild(tr);
+  });
+  $("cart-total").textContent = money(cart.total);
+  $("checkout-btn").disabled = cart.items.length === 0;
+}
+
+async function placeOrder() {
+  const order = await apiJson("/api/orders", { method: "POST" });
+  showMsg("Order #" + order.id + " placed. Open My orders to pay for it.", true);
+  await showTab("orders");
+  await refreshCartCount();
+}
+
+/* ---------- orders ---------- */
+function renderOrder(o, actions) {
+  const box = el("div", null, "order");
+  const head = el("div", null, "row");
+  head.appendChild(el("strong", "Order #" + o.id));
+  head.appendChild(el("span", o.status, "badge " + o.status));
+  head.appendChild(el("span", "Total " + money(o.total)));
+  head.appendChild(el("span", new Date(o.created_at).toLocaleString()));
+  box.appendChild(head);
+  const list = el("ul");
+  o.items.forEach((i) => {
+    list.appendChild(el("li", i.product_name + " x " + i.quantity + "  -  " + money(i.line_total)));
+  });
+  box.appendChild(list);
+  const bar = el("div", null, "row");
+  actions.forEach((a) => bar.appendChild(a));
+  box.appendChild(bar);
+  return box;
+}
+
+async function loadOrders() {
+  const orders = await apiJson("/api/orders");
+  const container = $("orders");
+  container.textContent = "";
+  $("no-orders").hidden = orders.length > 0;
+  orders.forEach((o) => {
+    const actions = [];
+    if (o.status === "pending") {
+      actions.push(button("Pay now (demo)", "small", async () => {
+        await api("/api/orders/" + o.id + "/pay", { method: "POST" });
+        showMsg("Payment received for order #" + o.id + ".", true);
+        await loadOrders();
+      }));
+    }
+    if (o.status === "pending" || o.status === "paid") {
+      actions.push(button("Cancel order", "danger small", async () => {
+        await api("/api/orders/" + o.id + "/cancel", { method: "POST" });
+        showMsg("Order #" + o.id + " cancelled.", true);
+        await loadOrders();
+      }));
+    }
+    container.appendChild(renderOrder(o, actions));
+  });
+}
+
+/* ---------- admin ---------- */
+async function loadAdmin() {
+  const stats = await apiJson("/api/admin/stats");
+  const products = await apiJson("/api/admin/products");
+  const orders = await apiJson("/api/admin/orders");
+
+  const statBox = $("stats");
+  statBox.textContent = "";
+  const addStat = (label, value) => {
+    const s = el("div", null, "stat");
+    s.appendChild(el("small", label));
+    s.appendChild(el("strong", value));
+    statBox.appendChild(s);
+  };
+  addStat("Revenue", money(stats.revenue));
+  Object.keys(stats.orders_by_status).forEach((k) => addStat(k, stats.orders_by_status[k]));
+
+  const low = $("low-stock");
+  low.textContent = "";
+  if (stats.low_stock.length === 0) low.appendChild(el("li", "Nothing is running low."));
+  stats.low_stock.forEach((p) => low.appendChild(el("li", p.name + ": " + p.stock + " left")));
+
+  const pBody = $("admin-products");
+  pBody.textContent = "";
+  products.forEach((p) => {
+    const tr = el("tr");
+    tr.appendChild(el("td", p.name));
+    tr.appendChild(el("td", money(p.price), "num"));
+    const stockCell = el("td");
+    const input = el("input");
+    input.type = "number"; input.min = "0"; input.value = p.stock; input.style.width = "80px";
+    stockCell.appendChild(input);
+    stockCell.appendChild(document.createTextNode(" "));
+    stockCell.appendChild(button("Save", "secondary small", async () => {
+      await api("/api/admin/products/" + p.id, { method: "PATCH", json: { stock: Number(input.value) } });
+      showMsg("Stock updated for " + p.name + ".", true);
+      await loadAdmin();
+    }));
+    tr.appendChild(stockCell);
+    const statusCell = el("td");
+    statusCell.appendChild(el("span", p.is_active ? "visible" : "hidden", "badge"));
+    statusCell.appendChild(document.createTextNode(" "));
+    statusCell.appendChild(button(p.is_active ? "Hide" : "Show", "secondary small", async () => {
+      await api("/api/admin/products/" + p.id, { method: "PATCH", json: { is_active: !p.is_active } });
+      await loadAdmin();
+    }));
+    tr.appendChild(statusCell);
+    pBody.appendChild(tr);
+  });
+
+  const oBody = $("admin-orders");
+  oBody.textContent = "";
+  orders.forEach((o) => {
+    const tr = el("tr");
+    tr.appendChild(el("td", o.id));
+    tr.appendChild(el("td", o.username));
+    const statusCell = el("td");
+    statusCell.appendChild(el("span", o.status, "badge " + o.status));
+    tr.appendChild(statusCell);
+    tr.appendChild(el("td", money(o.total), "num"));
+    const actions = el("td");
+    const move = (label, status) => actions.appendChild(button(label, "small", async () => {
+      await api("/api/admin/orders/" + o.id + "/status", { method: "PATCH", json: { status: status } });
+      await loadAdmin();
+    }));
+    if (o.status === "paid") move("Mark shipped", "shipped");
+    if (o.status === "shipped") move("Mark delivered", "delivered");
+    tr.appendChild(actions);
+    oBody.appendChild(tr);
+  });
+}
+
+async function addProduct() {
+  await api("/api/admin/products", {
+    method: "POST",
+    json: {
+      name: $("p-name").value.trim(),
+      price: Number($("p-price").value),
+      stock: Number($("p-stock").value),
+      description: $("p-desc").value.trim() || null,
+    },
+  });
+  $("product-form").reset();
+  $("p-stock").value = 10;
+  showMsg("Product added.", true);
+  await loadAdmin();
+}
+
+/* ---------- start ---------- */
+async function startApp() {
+  me = await apiJson("/api/auth/me");
+  $("who").textContent = "Signed in as " + me.username + (me.is_admin ? " (admin)" : "");
+  $("auth-card").hidden = true;
+  $("tabs").hidden = false;
+  $("logout").hidden = false;
+  $("admin-tab").hidden = !me.is_admin;
+  await refreshCartCount();
+  await showTab("shop");
+}
+
+document.querySelectorAll("#tabs button").forEach((b) => {
+  b.addEventListener("click", run(() => showTab(b.dataset.tab)));
+});
+$("login-btn").addEventListener("click", run(login));
+$("register-btn").addEventListener("click", run(register));
+$("logout").addEventListener("click", () => { logout(); showMsg(""); });
+$("search-btn").addEventListener("click", run(loadProducts));
+$("search").addEventListener("keydown", (e) => { if (e.key === "Enter") run(loadProducts)(e); });
+$("checkout-btn").addEventListener("click", run(placeOrder));
+$("product-form").addEventListener("submit", run(addProduct));
+
+if (token) { run(startApp)(); }
+</script>
+</body>
+</html>
